@@ -1,9 +1,10 @@
 const { Markup } = require('telegraf');
 
 const mainMenu = Markup.keyboard([
-  ['💰 Sotuv qo\'shish', '📦 Mahsulotlar'],
-  ['👥 Mijozlar', '💸 Chiqim'],
-  ['📊 Hisobot', '🔴 Qarzdorlar'],
+  ['🤖 AI Sotuv', '💰 Sotuv qo\'shish'],
+  ['📦 Mahsulotlar', '👥 Mijozlar'],
+  ['💸 Chiqim', '🔴 Qarzdorlar'],
+  ['📊 Hisobot', '🃏 Mijoz kartasi'],
 ]).resize();
 
 const cancelBtn = Markup.keyboard([['❌ Bekor qilish']]).resize();

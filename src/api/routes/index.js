@@ -9,6 +9,7 @@ const saleCtrl = require('../controllers/saleController');
 const expenseCtrl = require('../controllers/expenseController');
 const debtCtrl = require('../controllers/debtController');
 const dashCtrl = require('../controllers/dashboardController');
+const aiCtrl = require('../controllers/aiController');
 
 // Auth
 router.post('/auth/login', login);
@@ -47,5 +48,9 @@ router.delete('/expenses/:id', expenseCtrl.remove);
 router.get('/debts', debtCtrl.getAllDebts);
 router.get('/debts/:id', debtCtrl.getClientDebt);
 router.post('/debts/pay', debtCtrl.payDebt);
+
+// AI Parser
+router.post('/ai/parse', aiCtrl.parseText);
+router.post('/ai/sale', aiCtrl.createAiSale);
 
 module.exports = router;

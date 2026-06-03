@@ -12,13 +12,19 @@ async function getOne(req, res) {
   const client = await db.query('SELECT * FROM clients WHERE id = $1', [id]);
   if (!client.rows[0]) return res.status(404).json({ error: 'Topilmadi' });
 
-  // Mijozning barcha sotuvlari
-  const sales = await db.query(
-    'SELECT * FROM sales WHERE client_id = $1 ORDER BY created_at DESC LIMIT 10',
-    [id]
-  );
+  const [sales, payments] = await Promise.all([
+    db.query('SELECT * FROM sales WHERE client_id = $1 ORDER BY created_at DESC', [id]),
+    db.query('SELECT * FROM debt_payments WHERE client_id = $1 ORDER BY created_at DESC LIMIT 20', [id]),
+  ]);
 
-  res.json({ ...client.rows[0], recent_sales: sales.rows });
+  const totalPurchase = sales.rows.reduce((s, r) => s + parseFloat(r.total_amount), 0);
+
+  res.json({
+    ...client.rows[0],
+    total_purchase: totalPurchase,
+    recent_sales: sales.rows.slice(0, 10),
+    payments: payments.rows,
+  });
 }
 
 async function create(req, res) {
