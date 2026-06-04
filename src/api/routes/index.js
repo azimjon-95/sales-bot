@@ -10,6 +10,7 @@ const expenseCtrl = require('../controllers/expenseController');
 const debtCtrl = require('../controllers/debtController');
 const dashCtrl = require('../controllers/dashboardController');
 const aiCtrl = require('../controllers/aiController');
+const groupCtrl = require('../controllers/groupController');
 
 // Auth
 router.post('/auth/login', login);
@@ -52,5 +53,11 @@ router.post('/debts/pay', debtCtrl.payDebt);
 // AI Parser
 router.post('/ai/parse', aiCtrl.parseText);
 router.post('/ai/sale', aiCtrl.createAiSale);
+
+// Guruhlar (3-bosqich)
+router.get('/groups', groupCtrl.getAll);
+router.post('/groups', groupCtrl.add);
+router.delete('/groups/:id', groupCtrl.remove);
+router.get('/groups/logs', groupCtrl.getLogs);
 
 module.exports = router;

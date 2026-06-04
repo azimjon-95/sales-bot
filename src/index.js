@@ -6,16 +6,20 @@ const cors = require('cors');
 const { createAdminIfNotExists } = require('./api/controllers/authController');
 const routes = require('./api/routes');
 
-// Scenes
+// Scenes — 1-bosqich
 const saleScene = require('./bot/scenes/saleScene');
+// Scenes — 2-bosqich
 const aiSaleScene = require('./bot/scenes/aiSaleScene');
 const clientCardScene = require('./bot/scenes/clientCardScene');
 const debtPayScene = require('./bot/scenes/debtPayScene');
+// Scenes — 3-bosqich
+const groupManagerScene = require('./bot/scenes/groupManagerScene');
+const postScene = require('./bot/scenes/postScene');
 
-// Handlers
 const handlers = require('./bot/handlers');
 const { mainMenu } = require('./bot/keyboards');
 const { formatDebtList } = require('./ai/formatter');
+const { startScheduler } = require('./scheduler');
 const db = require('./db');
 
 require('./queues');
@@ -25,21 +29,59 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use('/api', routes);
-app.get('/health', (_, res) => res.json({ status: 'ok' }));
+app.get('/health', (_, res) => res.json({ status: 'ok', version: '3.0.0' }));
 
 // ─── Telegram Bot ──────────────────────────────────────
 const bot = new Telegraf(process.env.BOT_TOKEN);
 global.botInstance = bot;
 
-const stage = new Scenes.Stage([saleScene, aiSaleScene, clientCardScene, debtPayScene]);
+const stage = new Scenes.Stage([
+  saleScene,
+  aiSaleScene,
+  clientCardScene,
+  debtPayScene,
+  groupManagerScene,
+  postScene,
+]);
+
 bot.use(session());
 bot.use(stage.middleware());
 
-// Callback querylar (inline tugmalar)
+// ── Callback querylar ──────────────────────────────────
 bot.action(/pay_debt:(\d+)/, async (ctx) => {
   await ctx.answerCbQuery();
-  ctx.wizard?.state && (ctx.wizard.state.preloadClientId = ctx.match[1]);
   await ctx.scene.enter('debt_pay');
+});
+
+// Guruh qo'shish — guruhda /addgroup yozilganda
+bot.command('addgroup', async (ctx) => {
+  if (ctx.chat.type === 'private') {
+    return ctx.reply('❗ Bu buyruqni guruhda yozing');
+  }
+  const chatId = ctx.chat.id;
+  const title = ctx.chat.title;
+  try {
+    await db.query(
+      `INSERT INTO tg_groups (chat_id, title)
+       VALUES ($1, $2)
+       ON CONFLICT (chat_id) DO UPDATE SET title=$2, is_active=true`,
+      [chatId, title]
+    );
+    await ctx.reply(`✅ *${title}* guruh qo'shildi!\n\nEndi avtomatik postlar shu yerga keladi. 🚀`, {
+      parse_mode: 'Markdown',
+    });
+    // Admin ga xabar
+    const adminId = process.env.ADMIN_TELEGRAM_ID;
+    if (adminId) {
+      await bot.telegram.sendMessage(
+        adminId,
+        `📢 Yangi guruh qo'shildi!\n*${title}*\nID: \`${chatId}\``,
+        { parse_mode: 'Markdown' }
+      );
+    }
+  } catch (err) {
+    await ctx.reply('❌ Xato: ' + err.message);
+  }
 });
 
 // ── Buyruqlar ──────────────────────────────────────────
@@ -52,33 +94,40 @@ bot.command('expense', handlers.expenseStart);
 bot.command('debts', handlers.debtsMenu);
 bot.command('report', handlers.dashboardMenu);
 bot.command('ai', (ctx) => ctx.scene.enter('ai_sale'));
+bot.command('post', (ctx) => ctx.scene.enter('post_scene'));
+bot.command('groups', (ctx) => ctx.scene.enter('group_manager'));
 
 // ── Menyu tugmalari ────────────────────────────────────
-bot.hears('🤖 AI Sotuv', (ctx) => ctx.scene.enter('ai_sale'));
+bot.hears('🤖 AI Sotuv',       (ctx) => ctx.scene.enter('ai_sale'));
 bot.hears('💰 Sotuv qo\'shish', (ctx) => ctx.scene.enter('sale'));
-bot.hears('📦 Mahsulotlar', handlers.productsMenu);
-bot.hears('👥 Mijozlar', handlers.clientsMenu);
-bot.hears('💸 Chiqim', handlers.expenseStart);
-bot.hears('📊 Hisobot', handlers.dashboardMenu);
-bot.hears('🃏 Mijoz kartasi', (ctx) => ctx.scene.enter('client_card'));
+bot.hears('📦 Mahsulotlar',    handlers.productsMenu);
+bot.hears('👥 Mijozlar',       handlers.clientsMenu);
+bot.hears('💸 Chiqim',         handlers.expenseStart);
+bot.hears('📊 Hisobot',        handlers.dashboardMenu);
+bot.hears('🃏 Mijoz kartasi',  (ctx) => ctx.scene.enter('client_card'));
+bot.hears('📢 Post yuborish',  (ctx) => ctx.scene.enter('post_scene'));
+bot.hears('⚙️ Guruhlar',       (ctx) => ctx.scene.enter('group_manager'));
+
 bot.hears('🔴 Qarzdorlar', async (ctx) => {
   const result = await db.query(
     'SELECT * FROM clients WHERE total_debt > 0 ORDER BY total_debt DESC'
   );
   const msg = formatDebtList(result.rows);
   await ctx.reply(msg, { parse_mode: 'Markdown' });
+
   if (result.rows.length) {
-    await ctx.reply('💸 To\'lov qabul qilish:', mainMenu);
-    // Inline to'lov tugmalari
     const { Markup } = require('telegraf');
-    const btns = result.rows.slice(0, 5).map((c) =>
-      [Markup.button.callback(`${c.full_name} — ${parseFloat(c.total_debt).toLocaleString()} so'm`, `pay_debt:${c.id}`)]
-    );
-    await ctx.reply('Mijozni tanlang:', Markup.inlineKeyboard(btns));
+    const btns = result.rows.slice(0, 8).map((c) => [
+      Markup.button.callback(
+        `${c.full_name} — ${parseFloat(c.total_debt).toLocaleString()} so'm`,
+        `pay_debt:${c.id}`
+      ),
+    ]);
+    await ctx.reply('💸 To\'lov qabul qilish:', Markup.inlineKeyboard(btns));
   }
 });
 
-// ── Oddiy matn input ───────────────────────────────────
+// ── Matn input handlerlar ──────────────────────────────
 bot.on('text', async (ctx, next) => {
   const handled =
     (await handlers.handleProductInput(ctx)) ||
@@ -101,7 +150,10 @@ async function start() {
   });
 
   await bot.launch();
-  console.log('🤖 Bot ishga tushdi (2-bosqich: AI CRM)');
+  console.log('🤖 Bot ishga tushdi — v3.0.0 (AI CRM + Auto Post)');
+
+  // Scheduler ishga tushirish
+  startScheduler();
 }
 
 start().catch(console.error);

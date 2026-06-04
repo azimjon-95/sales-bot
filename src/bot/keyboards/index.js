@@ -5,6 +5,7 @@ const mainMenu = Markup.keyboard([
   ['📦 Mahsulotlar', '👥 Mijozlar'],
   ['💸 Chiqim', '🔴 Qarzdorlar'],
   ['📊 Hisobot', '🃏 Mijoz kartasi'],
+  ['📢 Post yuborish', '⚙️ Guruhlar'],
 ]).resize();
 
 const cancelBtn = Markup.keyboard([['❌ Bekor qilish']]).resize();
